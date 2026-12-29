@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daily Aesthetic Outfit Generator</title>
+<meta name="claude:search" content="A digital closet and outfit generator. Upload photos of clothes, bags and accessories, pick an aesthetic, occasion and weather, then generate, lock, shuffle and save outfits to a lookbook. Editorial fashion-app look with a soft off-white background.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;1,9..144,400&family=Inter:wght@400;500;600&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.1.13/dist/index.global.js"></script>
+<style type="text/tailwindcss">
+  @theme {
+    --color-paper: #FAF9F6; --color-ink: #1C1A17; --color-muted: #76706A;
+    --color-line: #E8E4DC; --color-clay: #9A5B43; --color-sand: #F1EDE6;
+    --font-sans: "Inter", system-ui, sans-serif; --font-display: "Fraunces", Georgia, serif;
+  }
+  @layer base {
+    :root { color-scheme: light; }
+    body { @apply bg-paper text-ink font-sans antialiased; }
+    button { cursor: pointer; }
+    button:disabled { cursor: default; opacity: .4; }
+    :focus-visible { outline: 2px solid var(--color-clay); outline-offset: 2px; }
+  }
+  @utility card { @apply rounded-2xl bg-white border border-line shadow-[0_1px_2px_rgba(28,26,23,.04),0_8px_24px_-16px_rgba(28,26,23,.18)]; }
+  @utility chip { @apply rounded-full border border-line bg-white px-3.5 py-1.5 text-sm whitespace-nowrap transition; }
+  @utility chip-on { @apply bg-ink! text-white! border-ink!; }
+  @utility btn { @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-medium transition active:scale-[.98]; }
+  @utility field { @apply w-full rounded-xl border border-line bg-white px-3 py-2.5 text-sm; }
+  @utility eyebrow { @apply text-[11px] font-semibold uppercase tracking-[.16em] text-muted; }
+</style>
+</head>
+<body>
+<div id="root"><p style="padding:2rem;font-family:system-ui">Opening your closet…</p></div>
+
+<script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7.26.4/babel.min.js"></script>
+
+<script type="text/babel" data-presets="react">
+const { useState, useEffect, useRef } = React;
+
+/* ---------- constants ---------- */
+const CATEGORIES = ["Top", "Bottom", "Dress", "Outerwear", "Shoes", "Bag", "Accessory"];
+const COLORS = { Black:"#22201E", White:"#F4F3EF", Cream:"#EFE5D0", Beige:"#D6C1A1", Grey:"#9C9A97", Navy:"#2B3652",
+  Denim:"#6483A8", "Earth Tone":"#8A6248", Pastel:"#EBC6D0", Red:"#A3333D", Metallic:"#C2A661", "Bright / Multi":"#3F8F7B" };
+const NEUTRALS = ["Black","White","Cream","Beige","Grey","Navy","Denim","Earth Tone"];
+const AESTHETICS = ["Minimalist","Streetwear","Old Money","Clean Girl","Office Chic","Y2K","Coquette","Grunge"];
+const OCCASIONS = { "Casual":["Streetwear","Clean Girl","Minimalist"], "Date Night":["Coquette","Old Money","Y2K"], "Work":["Office Chic","Old Money","Minimalist"] };
+const SLOT_ORDER = ["Outerwear","Top","Dress","Bottom","Shoes","Bag","Accessory"];
+
+/* ---------- sample closet (drawn as SVG) ---------- */
+const s = (id, name, category, color, tags, shape, fill) => ({ id, name, category, color, tags: tags.split(","), shape, fill: fill || COLORS[color], sample: true });
+const M="Minimalist", ST="Streetwear", OM="Old Money", CG="Clean Girl", OC="Office Chic", Y="Y2K", CQ="Coquette", GR="Grunge";
+const SAMPLES = [
+  s("t1","White ribbed tank","Top","White",[M,CG,Y].join(),"tank"),
+  s("t2","Cream knit polo","Top","Cream",[OM,OC,CG].join(),"shirt"),
+  s("t3","Black graphic tee","Top","Black",[ST,GR].join(),"tee"),
+  s("t4","Pink bow camisole","Top","Pastel",[CQ,Y].join(),"tank"),
+  s("t5","Poplin button-down","Top","White",[OC,M,OM].join(),"shirt","#E3EAF2"),
+  s("b1","Tailored trousers","Bottom","Beige",[OM,OC,M].join(),"pants"),
+  s("b2","Straight-leg jeans","Bottom","Denim",[M,CG,ST].join(),"pants"),
+  s("b3","Black cargo pants","Bottom","Black",[ST,GR].join(),"pants"),
+  s("b4","Pleated mini skirt","Bottom","Pastel",[CQ,Y].join(),"skirt"),
+  s("d1","Black slip dress","Dress","Black",[M,GR].join(),"dress"),
+  s("d2","Blush tea dress","Dress","Pastel",[CQ].join(),"dress"),
+  s("o1","Camel wool coat","Outerwear","Earth Tone",[OM,M,OC].join(),"coat","#B08560"),
+  s("o2","Faux leather jacket","Outerwear","Black",[GR,ST,Y].join(),"coat"),
+  s("o3","Cream cardigan","Outerwear","Cream",[CQ,CG,OM].join(),"coat"),
+  s("s1","White sneakers","Shoes","White",[M,ST,CG].join(),"sneaker"),
+  s("s2","Brown loafers","Shoes","Earth Tone",[OM,OC].join(),"loafer"),
+  s("s3","Black combat boots","Shoes","Black",[GR,ST].join(),"boot"),
+  s("s4","Ballet flats","Shoes","Pastel",[CQ,CG,Y].join(),"loafer"),
+  s("g1","Structured tote","Bag","Earth Tone",[OC,OM,M].join(),"tote"),
+  s("g2","Baguette shoulder bag","Bag","Metallic",[Y,CG].join(),"shoulder"),
+  s("g3","Black crossbody","Bag","Black",[ST,GR,M].join(),"shoulder"),
+  s("g4","Cream mini bag","Bag","Cream",[CQ,CG].join(),"tote"),
+  s("a1","Gold hoops","Accessory","Metallic",[CG,M,OC,Y].join(),"hoops"),
+  s("a2","Pearl necklace","Accessory","Cream",[OM,CQ,OC].join(),"necklace","#CFC3A8"),
+  s("a3","Silver chain","Accessory","Grey",[ST,GR].join(),"necklace"),
+  s("a4","Tortoise sunglasses","Accessory","Earth Tone",[OM,M,CG].join(),"glasses"),
+  s("a5","Satin hair ribbon","Accessory","Pastel",[CQ].join(),"bow"),
+];
+
+const SHAPES = {
+  tank: <path d="M34 20h8c2 12 14 12 16 0h8l2 22 4 4-3 36H31l-3-36 4-4z"/>,
+  tee: <path d="M36 20h8c2 9 10 9 12 0h8l20 12-7 16-10-4v38H33V44l-10 4-7-16z"/>,
+  shirt: <g><path d="M36 18l14 10 14-10 16 10 6 36-11 2-4-20v36H29V46l-4 20-11-2 6-36z"/><path d="M50 28v54" fill="none"/></g>,
+  pants: <path d="M33 14h34l8 72H58l-8-48-8 48H25z"/>,
+  skirt: <g><path d="M35 28h30l15 44H20z"/><path d="M42 36l-8 36M50 36v36M58 36l8 36" fill="none"/></g>,
+  dress: <path d="M38 12h4c2 10 14 10 16 0h4l1 24-4 8 19 44H22l19-44-4-8z"/>,
+  coat: <g><path d="M36 14l14 12 14-12 15 9 8 50-12 2-6-36v49H31V39l-6 36-12-2 8-50z"/><path d="M36 14l8 28 6-16 6 16 8-28M50 26v62" fill="none"/></g>,
+  sneaker: <g><path d="M16 46l18-4c6 12 18 16 34 18 12 2 18 6 18 12H16z"/><path d="M16 72h70v6H16zM40 52l8-5M47 57l8-5" /></g>,
+  loafer: <g><path d="M14 56c10-12 22-10 30-2 10 8 42 4 42 18H14z"/><path d="M30 55l14 7M14 72h72v5H14z"/></g>,
+  boot: <g><path d="M30 18h26v36c6 8 28 8 28 22H30z"/><path d="M30 76h54v8H30zM44 28h12M44 37h12M44 46h12"/></g>,
+  tote: <g><path d="M36 40c0-28 28-28 28 0" fill="none"/><path d="M24 38h52l6 46H18z"/></g>,
+  shoulder: <g><path d="M24 54C24 10 76 10 76 54" fill="none"/><rect x="18" y="50" width="64" height="30" rx="14"/><path d="M18 62h64" fill="none"/></g>,
+  hoops: <g fill="none"><circle cx="31" cy="54" r="17" strokeWidth="6"/><circle cx="69" cy="54" r="17" strokeWidth="6"/></g>,
+  necklace: <g><path d="M20 20c0 70 60 70 60 0" fill="none" strokeWidth="4" strokeDasharray="1 7"/><circle cx="50" cy="76" r="7"/></g>,
+  glasses: <g><rect x="12" y="38" width="32" height="25" rx="11"/><rect x="56" y="38" width="32" height="25" rx="11"/><path d="M44 46c4-4 8-4 12 0M12 46L6 40M88 46l6-6" fill="none"/></g>,
+  bow: <g><path d="M50 46L20 30v34zM50 46l30-16v34zM48 48L34 82M52 48l14 34"/><circle cx="50" cy="47" r="7"/></g>,
+};
+
+/* ---------- storage ---------- */
+const load = (k, fallback) => { try { const v = localStorage.getItem("ofg:" + k); return v ? JSON.parse(v) : fallback; } catch { return fallback; } };
+function usePersisted(key, initial, onFail) {
+  const [val, setVal] = useState(() => load(key, initial));
+  useEffect(() => { try { localStorage.setItem("ofg:" + key, JSON.stringify(val)); } catch { onFail && onFail(); } }, [val]);
+  return [val, setVal];
+}
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+/* ---------- matching logic ---------- */
+const rand = a => a[Math.floor(Math.random() * a.length)];
+function weighted(list, weight) {
+  const w = list.map(weight); let r = Math.random() * w.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < list.length; i++) if ((r -= w[i]) <= 0) return list[i];
+  return list[list.length - 1];
+}
+/* Items tagged with the aesthetic win; otherwise neutral colors; otherwise whatever exists. */
+function poolFor(items, category, aesthetic) {
+  const all = items.filter(i => i.category === category);
+  const exact = all.filter(i => i.tags.includes(aesthetic));
+  if (exact.length) return { list: exact, tier: 2 };
+  const neutral = all.filter(i => NEUTRALS.includes(i.color));
+  if (neutral.length) return { list: neutral, tier: 1 };
+  return { list: all, tier: 0 };
+}
+function buildOutfit(items, { aesthetic, occasion, weather }, locked) {
+  const picks = [...locked];
+  const has = c => picks.some(p => p.category === c);
+  const pick = (category, exclude = []) => {
+    const list = poolFor(items, category, aesthetic).list.filter(i => !exclude.includes(i.id));
+    if (!list.length) return null;
+    const loud = picks.filter(p => !NEUTRALS.includes(p.color)).map(p => p.color);
+    const item = weighted(list, i => {
+      let w = 1;
+      if (occasion && i.tags.some(t => OCCASIONS[occasion].includes(t))) w += 1.5;
+      if (loud.length && !NEUTRALS.includes(i.color) && !loud.includes(i.color) && i.color !== "Metallic") w *= 0.25;
+      return w;
+    });
+    picks.push(item); return item;
+  };
+  let useDress;
+  if (has("Dress")) useDress = true;
+  else if (has("Top") || has("Bottom")) useDress = false;
+  else {
+    const d = poolFor(items, "Dress", aesthetic), t = poolFor(items, "Top", aesthetic), b = poolFor(items, "Bottom", aesthetic);
+    const sepTier = t.list.length && b.list.length ? Math.min(t.tier, b.tier) : -1;
+    const dressTier = d.list.length ? d.tier : -1;
+    useDress = dressTier > sepTier || (dressTier === sepTier && dressTier >= 0 && Math.random() < (occasion === "Date Night" ? 0.5 : occasion === "Work" ? 0.15 : 0.25));
+  }
+  if (useDress) { if (!has("Dress")) pick("Dress"); }
+  else { if (!has("Top")) pick("Top"); if (!has("Bottom")) pick("Bottom"); }
+  if (!has("Outerwear") && weather !== "Warm") {
+    const o = poolFor(items, "Outerwear", aesthetic);
+    if (weather === "Cold" || (o.tier === 2 && (occasion === "Work" || Math.random() < 0.4))) pick("Outerwear");
+  }
+  if (!has("Shoes")) pick("Shoes");
+  if (!has("Bag")) pick("Bag");
+  const already = picks.filter(p => p.category === "Accessory").length;
+  const exactCount = poolFor(items, "Accessory", aesthetic).list.length;
+  const want = Math.max(already, exactCount > 1 && Math.random() < 0.6 ? 2 : 1);
+  for (let n = already; n < want; n++) pick("Accessory", picks.map(p => p.id));
+  return picks.sort((a, b) => SLOT_ORDER.indexOf(a.category) - SLOT_ORDER.indexOf(b.category)).map(p => p.id);
+}
+const signature = ids => [...ids].sort().join("|");
+
+/* ---------- small UI pieces ---------- */
+function Icon({ name, size = 18, className = "" }) {
+  const node = lucide.icons[name]; if (!node) return null;
+  const children = typeof node[0] === "string" ? node[2] : node;
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={"shrink-0 " + className} aria-hidden="true">
+    {children.map(([tag, attrs], i) => React.createElement(tag, { ...attrs, key: i }))}
+  </svg>;
+}
+function Art({ item, className = "" }) {
+  if (item.img) return <img src={item.img} alt={item.name} className={"w-full h-full object-cover " + className}/>;
+  return <div className={"w-full h-full " + className} style={{ background: `color-mix(in srgb, ${item.fill} 16%, #F6F3EE)` }}>
+    <svg viewBox="0 0 100 100" className="w-full h-full p-[8%]" fill={item.fill} stroke="#4A443D" strokeWidth="1.3" strokeLinejoin="round" strokeLinecap="round" role="img" aria-label={item.name}>{SHAPES[item.shape]}</svg>
+  </div>;
+}
+const Dot = ({ color }) => <span className="inline-block size-2.5 rounded-full border border-black/15 shrink-0" style={{ background: COLORS[color] }}/>;
+function Chips({ options, value, onChange, multi, label }) {
+  return <div role="group" aria-label={label} className="flex flex-wrap gap-2">{options.map(o => {
+    const on = multi ? value.includes(o) : value === o;
+    return <button type="button" key={o} aria-pressed={on} className={"chip " + (on ? "chip-on" : "hover:border-ink/40")}
+      onClick={() => onChange(multi ? (on ? value.filter(x => x !== o) : [...value, o]) : o)}>{o}</button>;
+  })}</div>;
+}
+function Modal({ title, onClose, children }) {
+  useEffect(() => { const f = e => e.key === "Escape" && onClose(); addEventListener("keydown", f); return () => removeEventListener("keydown", f); });
+  return <div className="fixed inset-0 z-50 bg-ink/40 flex items-end sm:items-center justify-center sm:p-6">
+    <div role="dialog" aria-modal="true" aria-label={title} className="bg-paper w-full sm:max-w-lg max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl p-5 sm:p-7">
+      <div className="flex items-center justify-between mb-4"><h2 className="font-display text-2xl">{title}</h2>
+        <button onClick={onClose} aria-label="Close" className="p-2 rounded-full hover:bg-sand"><Icon name="X"/></button></div>
+      {children}
+    </div>
+  </div>;
+}
+
+/* ---------- upload ---------- */
+function shrink(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = reject;
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = reject;
+      img.onload = () => {
+        const k = Math.min(1, 640 / Math.max(img.width, img.height));
+        const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+        resolve(c.toDataURL("image/jpeg", 0.78));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+function ItemForm({ photo, sample, remaining, onSave, onClose }) {
+  const [name, setName] = useState("");
+  const [category, setCategory] = useState("");
+  const [color, setColor] = useState("");
+  const [tags, setTags] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  async function autoTag() {
+    setBusy(true); setMsg("");
+    try {
+      const bin = atob(photo.split(",")[1]);
+      const blob = new Blob([Uint8Array.from(bin, ch => ch.charCodeAt(0))], { type: "image/jpeg" });
+      const r = await sample.json(`Tag the fashion item in this photo. Reply with only JSON: {"name": short item name, "category": one of ${JSON.stringify(CATEGORIES)}, "color": one of ${JSON.stringify(Object.keys(COLORS))}, "tags": 1-4 of ${JSON.stringify(AESTHETICS)}}`, { images: [blob], modelTier: "default" });
+      if (typeof r.name === "string") setName(r.name.slice(0, 40));
+      if (CATEGORIES.includes(r.category)) setCategory(r.category);
+      if (r.color in COLORS) setColor(r.color);
+      if (Array.isArray(r.tags)) setTags(r.tags.filter(t => AESTHETICS.includes(t)));
+    } catch { setMsg("AI tagging isn't available right now. Pick the tags below."); }
+    setBusy(false);
+  }
+  return <Modal title="Add to closet" onClose={onClose}>
+    <form className="space-y-4" onSubmit={e => { e.preventDefault(); onSave({ id: uid(), name: name.trim() || `${color} ${category.toLowerCase()}`, category, color, tags, img: photo }); }}>
+      <img src={photo} alt="Your upload" className="w-full h-52 object-contain rounded-2xl bg-white border border-line"/>
+      {remaining > 0 && <p className="text-xs text-muted">{remaining} more photo{remaining > 1 ? "s" : ""} after this one</p>}
+      {sample && <button type="button" onClick={autoTag} disabled={busy} className="btn w-full border border-clay text-clay bg-white"><Icon name="Sparkles"/>{busy ? "Looking at your photo…" : "Auto-tag with AI"}</button>}
+      {msg && <p role="status" className="text-sm text-clay">{msg}</p>}
+      <label className="block"><span className="eyebrow">Name (optional)</span><input className="field mt-1.5" value={name} maxLength={40} onChange={e => setName(e.target.value)} placeholder="e.g. Favorite linen shirt"/></label>
+      <div><p className="eyebrow mb-2">Category</p><Chips label="Category" options={CATEGORIES} value={category} onChange={setCategory}/></div>
+      <div><p className="eyebrow mb-2">Primary color</p><div className="flex flex-wrap gap-2">{Object.keys(COLORS).map(c =>
+        <button type="button" key={c} aria-pressed={color === c} onClick={() => setColor(c)} className={"chip inline-flex items-center gap-2 " + (color === c ? "chip-on" : "")}><Dot color={c}/>{c}</button>)}</div></div>
+      <div><p className="eyebrow mb-2">Aesthetics (pick any)</p><Chips multi label="Aesthetics" options={AESTHETICS} value={tags} onChange={setTags}/></div>
+      <button type="submit" disabled={!category || !color || !tags.length} className="btn w-full bg-ink text-white">Save piece</button>
+      {(!category || !color || !tags.length) && <p className="text-xs text-muted text-center">Choose a category, a color and at least one aesthetic to save.</p>}
+    </form>
+  </Modal>;
+}
+
+/* ---------- closet ---------- */
+function Closet({ items, setItems, onDelete, sample, say }) {
+  const [filter, setFilter] = useState("All");
+  const [vibe, setVibe] = useState("All aesthetics");
+  const [queue, setQueue] = useState([]);
+  const [armed, setArmed] = useState(null);
+  const [over, setOver] = useState(false);
+  const input = useRef();
+  async function addFiles(files) {
+    const ok = [];
+    for (const f of files) { try { ok.push(await shrink(f)); } catch { say(`Couldn't read ${f.name}. Use a JPG, PNG or WebP photo.`); } }
+    setQueue(q => [...q, ...ok]);
+  }
+  const shown = items.filter(i => (filter === "All" || i.category === filter) && (vibe === "All aesthetics" || i.tags.includes(vibe)));
+  const hasSamples = items.some(i => i.sample);
+  return <section>
+    <div onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
+      onDrop={e => { e.preventDefault(); setOver(false); addFiles([...e.dataTransfer.files]); }}
+      className={"rounded-2xl border-2 border-dashed p-6 text-center mb-6 " + (over ? "border-clay bg-sand" : "border-line bg-white")}>
+      <p className="font-display text-xl">Add your own pieces</p>
+      <p className="text-sm text-muted mt-1 mb-4">Drop photos here or choose them. A plain background works best. Photos stay in this browser unless you use AI tagging.</p>
+      <button className="btn bg-ink text-white" onClick={() => input.current.click()}><Icon name="Upload"/>Upload photos</button>
+      <input ref={input} type="file" accept="image/*" multiple className="hidden" onChange={e => { addFiles([...e.target.files]); e.target.value = ""; }}/>
+    </div>
+    <div className="flex gap-2 overflow-x-auto pb-2">{["All", ...CATEGORIES].map(c =>
+      <button key={c} aria-pressed={filter === c} onClick={() => setFilter(c)} className={"chip " + (filter === c ? "chip-on" : "")}>{c} <span className="opacity-60">{c === "All" ? items.length : items.filter(i => i.category === c).length}</span></button>)}</div>
+    <div className="flex flex-wrap items-center justify-between gap-3 my-3">
+      <select aria-label="Filter by aesthetic" className="field w-auto!" value={vibe} onChange={e => setVibe(e.target.value)}>{["All aesthetics", ...AESTHETICS].map(a => <option key={a}>{a}</option>)}</select>
+      {hasSamples
+        ? <button className="text-sm underline text-muted" onClick={() => setItems(l => l.filter(i => !i.sample))}>Remove sample pieces</button>
+        : <button className="text-sm underline text-muted" onClick={() => setItems(l => [...l, ...SAMPLES])}>Restore sample pieces</button>}
+    </div>
+    {!shown.length && <p className="text-center text-muted py-12">Nothing here yet. Upload a photo or change the filters.</p>}
+    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">{shown.map(i =>
+      <article key={i.id} className="card overflow-hidden relative">
+        <div className="aspect-square"><Art item={i}/></div>
+        <button aria-label={armed === i.id ? `Confirm delete ${i.name}` : `Delete ${i.name}`} onBlur={() => setArmed(null)}
+          onClick={() => { if (armed === i.id) { onDelete(i.id); setArmed(null); } else setArmed(i.id); }}
+          className={"absolute top-2 right-2 rounded-full p-2 text-xs font-medium flex items-center gap-1 shadow " + (armed === i.id ? "bg-clay text-white px-3" : "bg-white/90")}>
+          <Icon name="Trash2" size={15}/>{armed === i.id && "Delete?"}</button>
+        <div className="p-3">
+          <p className="text-sm font-medium truncate">{i.name}</p>
+          <p className="flex items-center gap-1.5 text-xs text-muted mt-1"><Dot color={i.color}/>{i.category} · {i.color}</p>
+          <p className="text-[11px] text-muted mt-1 line-clamp-2">{i.tags.join(" · ")}{i.sample ? " · Sample" : ""}</p>
+        </div>
+      </article>)}</div>
+    {queue.length > 0 && <ItemForm key={queue[0].slice(-60) + queue.length} photo={queue[0]} remaining={queue.length - 1} sample={sample}
+      onClose={() => setQueue([])} onSave={item => { setItems(l => [item, ...l]); setQueue(q => q.slice(1)); say(`${item.name} added to your closet`); }}/>}
+  </section>;
+}
+
+/* ---------- generator ---------- */
+function Generator({ items, prefs, setPrefs, look, setLook, locks, setLocks, onSave, sample, say }) {
+  const seen = useRef(new Set());
+  const [naming, setNaming] = useState(null);
+  const [note, setNote] = useState("");
+  const [thinking, setThinking] = useState(false);
+  const byId = Object.fromEntries(items.map(i => [i.id, i]));
+  const pieces = look ? look.ids.map(id => byId[id]).filter(Boolean) : [];
+  const set = patch => setPrefs(p => ({ ...p, ...patch }));
+  const lockedItems = () => pieces.filter(p => locks.includes(p.id));
+  const commit = ids => { seen.current.add(signature(ids)); setNote(""); setLook({ ids, ...prefs }); };
+
+  function generate(fresh) {
+    if (fresh) seen.current = new Set();
+    if (look) seen.current.add(signature(look.ids));
+    let ids;
+    for (let n = 0; n < 80; n++) { ids = buildOutfit(items, prefs, lockedItems()); if (!seen.current.has(signature(ids))) return commit(ids); }
+    say("That's every combination I can find with these settings. Starting the cycle again.");
+    const current = look && signature(look.ids);
+    seen.current = new Set();
+    for (let n = 0; n < 40 && signature(ids) === current; n++) ids = buildOutfit(items, prefs, lockedItems());
+    commit(ids);
+  }
+  function swap(item) {
+    const used = pieces.map(p => p.id);
+    const options = poolFor(items, item.category, look.aesthetic).list.filter(i => !used.includes(i.id));
+    if (!options.length) return say(`No other ${item.category.toLowerCase()} fits this look yet.`);
+    const next = rand(options);
+    setNote(""); setLook({ ...look, ids: look.ids.map(id => id === item.id ? next.id : id) });
+  }
+  async function stylistNote() {
+    setThinking(true); setNote("");
+    try {
+      await sample(`You are a concise fashion stylist. In at most 60 words, plain text, give one styling tip for this ${look.aesthetic} outfit (${look.occasion || "any occasion"}, ${look.weather || "mild"} weather). Pieces: ${pieces.map(p => `${p.name} (${p.color} ${p.category})`).join(", ")}.`,
+        { onText: ({ text }) => setNote(text), cache: false });
+    } catch { setNote("The AI stylist isn't available right now. Your outfit still works without it."); }
+    setThinking(false);
+  }
+
+  const notices = [];
+  if (look && pieces.length) {
+    const off = pieces.filter(p => !p.tags.includes(look.aesthetic));
+    if (off.length) notices.push(`No exact ${look.aesthetic} match for: ${off.map(p => p.name).join(", ")}. ${off.every(p => NEUTRALS.includes(p.color) || locks.includes(p.id)) ? "Used neutral or locked pieces instead." : "Used the closest available pieces."}`);
+    const cats = pieces.map(p => p.category);
+    const missing = [!cats.includes("Dress") && !cats.includes("Top") && "top", !cats.includes("Dress") && !cats.includes("Bottom") && "bottom",
+      !cats.includes("Shoes") && "shoes", !cats.includes("Bag") && "bag", !cats.includes("Accessory") && "accessory",
+      look.weather === "Cold" && !cats.includes("Outerwear") && "outerwear"].filter(Boolean);
+    if (missing.length) notices.push(`Your closet has no ${missing.join(", ")} to add. Upload some in My Closet, or press Generate again.`);
+  }
+  const stale = look && (look.aesthetic !== prefs.aesthetic || look.occasion !== prefs.occasion || look.weather !== prefs.weather);
+  const today = new Date().toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" });
+
+  return <div className="grid lg:grid-cols-[340px_1fr] gap-6 lg:gap-10 items-start">
+    <aside className="card p-5 space-y-5">
+      <div><p className="eyebrow mb-2.5">Today's aesthetic</p><Chips label="Aesthetic" options={AESTHETICS} value={prefs.aesthetic} onChange={a => set({ aesthetic: a })}/></div>
+      <div><p className="eyebrow mb-2.5">Occasion (optional)</p><Chips label="Occasion" options={Object.keys(OCCASIONS)} value={prefs.occasion} onChange={o => set({ occasion: prefs.occasion === o ? "" : o })}/></div>
+      <div><p className="eyebrow mb-2.5">Weather (optional)</p><Chips label="Weather" options={["Warm","Cold"]} value={prefs.weather} onChange={w => set({ weather: prefs.weather === w ? "" : w })}/></div>
+      <button className="btn w-full bg-ink text-white py-4! text-base!" disabled={!items.length} onClick={() => generate(true)}><Icon name="Sparkles"/>Generate Outfit</button>
+    </aside>
+
+    <section aria-live="polite">
+      {!pieces.length ? <div className="card p-10 text-center">
+        <Icon name="Shirt" size={36} className="mx-auto text-clay"/>
+        <p className="font-display text-2xl mt-4">What's the vibe today?</p>
+        <p className="text-muted text-sm mt-2">{items.length ? "Pick an aesthetic, then press Generate Outfit." : "Your closet is empty. Add pieces in My Closet first."}</p>
+      </div> : <React.Fragment>
+        <div className="flex flex-wrap items-end justify-between gap-3 mb-4">
+          <div><p className="eyebrow">{[look.occasion, look.weather].filter(Boolean).join(" · ") || "Today's look"}</p>
+            <h2 className="font-display text-3xl italic">{look.aesthetic}</h2></div>
+          <div className="flex gap-2">
+            <button className="btn border border-line bg-white" onClick={() => generate(false)}><Icon name="Shuffle"/>Shuffle</button>
+            <button className="btn bg-clay text-white" onClick={() => setNaming(`${look.aesthetic} · ${today}`)}><Icon name="Heart"/>Save</button>
+          </div>
+        </div>
+        {stale && <p className="text-sm mb-3 text-clay">Settings changed. Press Generate Outfit to apply them.</p>}
+        {notices.map(n => <p key={n} className="flex gap-2 text-sm bg-sand rounded-xl p-3 mb-3"><Icon name="Info" className="mt-0.5"/>{n}</p>)}
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">{pieces.map(p => {
+          const on = locks.includes(p.id);
+          return <article key={p.id} className={"card overflow-hidden relative " + (on ? "ring-2 ring-ink" : "")}>
+            <div className="aspect-[4/5]"><Art item={p}/></div>
+            <button aria-pressed={on} aria-label={(on ? "Unlock " : "Lock ") + p.name} onClick={() => setLocks(on ? locks.filter(x => x !== p.id) : [...locks, p.id])}
+              className={"absolute top-2 right-2 rounded-full p-2.5 shadow " + (on ? "bg-ink text-white" : "bg-white/90")}><Icon name={on ? "Lock" : "LockOpen"} size={16}/></button>
+            <div className="p-3 flex items-center justify-between gap-2">
+              <div className="min-w-0"><p className="eyebrow">{p.category}</p><p className="text-sm font-medium truncate">{p.name}</p></div>
+              <button disabled={on} onClick={() => swap(p)} aria-label={"Swap " + p.name} className="p-2 rounded-full hover:bg-sand"><Icon name="RefreshCw" size={16}/></button>
+            </div>
+          </article>;
+        })}</div>
+        <p className="text-xs text-muted mt-3">Lock the pieces you love, then Shuffle to change the rest.</p>
+        {sample && <div className="mt-4"><button className="btn border border-clay text-clay bg-white" disabled={thinking} onClick={stylistNote}><Icon name="WandSparkles"/>{thinking ? "Styling…" : "Ask AI for a styling tip"}</button>
+          {note && <p className="card p-4 mt-3 text-sm whitespace-pre-wrap">{note}</p>}</div>}
+      </React.Fragment>}
+    </section>
+
+    {naming !== null && <Modal title="Save this look" onClose={() => setNaming(null)}>
+      <form onSubmit={e => { e.preventDefault(); onSave(naming.trim() || today, { ...look, ids: pieces.map(p => p.id) }); setNaming(null); }} className="space-y-4">
+        <label className="block"><span className="eyebrow">Look name</span><input autoFocus className="field mt-1.5" maxLength={60} value={naming} onChange={e => setNaming(e.target.value)}/></label>
+        <button className="btn w-full bg-ink text-white">Save to lookbook</button>
+      </form>
+    </Modal>}
+  </div>;
+}
+
+/* ---------- lookbook ---------- */
+function Lookbook({ looks, setLooks, items, onWear }) {
+  const [armed, setArmed] = useState(null);
+  const byId = Object.fromEntries(items.map(i => [i.id, i]));
+  if (!looks.length) return <div className="card p-10 text-center"><Icon name="Heart" size={34} className="mx-auto text-clay"/><p className="font-display text-2xl mt-4">No saved looks yet</p><p className="text-sm text-muted mt-2">Generate an outfit you like and press Save.</p></div>;
+  return <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-5">{looks.map(l => {
+    const pieces = l.ids.map(id => byId[id]).filter(Boolean), gone = l.ids.length - pieces.length;
+    return <article key={l.id} className="card p-4">
+      <input aria-label="Look name" className="font-display text-xl w-full bg-transparent" value={l.name} maxLength={60} onChange={e => setLooks(a => a.map(x => x.id === l.id ? { ...x, name: e.target.value } : x))}/>
+      <p className="text-xs text-muted mb-3">{[l.aesthetic, l.occasion, l.weather].filter(Boolean).join(" · ")} · saved {l.saved}</p>
+      <div className="grid grid-cols-3 gap-2">{pieces.map(p => <div key={p.id} className="aspect-square rounded-xl overflow-hidden" title={p.name}><Art item={p}/></div>)}</div>
+      {gone > 0 && <p className="text-xs text-clay mt-2">{gone} piece{gone > 1 ? "s are" : " is"} no longer in your closet.</p>}
+      <div className="flex justify-between gap-2 mt-4">
+        <button className="btn border border-line py-2!" disabled={!pieces.length} onClick={() => onWear(l)}><Icon name="RotateCcw" size={15}/>Wear again</button>
+        <button className={"btn py-2! " + (armed === l.id ? "bg-clay text-white" : "text-muted")} onBlur={() => setArmed(null)}
+          onClick={() => armed === l.id ? setLooks(a => a.filter(x => x.id !== l.id)) : setArmed(l.id)}><Icon name="Trash2" size={15}/>{armed === l.id ? "Confirm delete" : "Delete"}</button>
+      </div>
+    </article>;
+  })}</div>;
+}
+
+/* ---------- app ---------- */
+function App() {
+  const [toast, setToast] = useState("");
+  const say = m => setToast(m);
+  useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(""), 4000); return () => clearTimeout(t); }, [toast]);
+  const full = () => say("Browser storage is full or blocked, so the latest change won't survive a reload.");
+  const [items, setItems] = usePersisted("items", SAMPLES, full);
+  const [looks, setLooks] = usePersisted("looks", [], full);
+  const [prefs, setPrefs] = usePersisted("prefs", { aesthetic: "Minimalist", occasion: "", weather: "" });
+  const [look, setLook] = usePersisted("current", null);
+  const [locks, setLocks] = usePersisted("locks", []);
+  const [tab, setTab] = usePersisted("tab", "Generator");
+  const [sample, setSample] = useState(null);
+  useEffect(() => { window.claude?.use?.("sample").then(async fn => {
+    if (!fn) return; setSample(() => fn);
+  }).catch(() => {}); }, []);
+
+  const del = id => {
+    setItems(l => l.filter(i => i.id !== id)); setLocks(l => l.filter(x => x !== id));
+    setLook(k => k && { ...k, ids: k.ids.filter(x => x !== id) });
+  };
+  const tabs = [["Generator","Sparkles"],["My Closet","Shirt"],["Saved Looks","Heart"]];
+  return <div className="min-h-dvh pb-24 sm:pb-10">
+    <header className="border-b border-line">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between gap-4">
+        <div><p className="eyebrow">Daily edit</p><h1 className="font-display text-2xl sm:text-3xl">The Outfit <em>Atelier</em></h1></div>
+        <nav aria-label="Main" className="fixed bottom-0 inset-x-0 z-40 bg-white border-t border-line grid grid-cols-3 sm:static sm:flex sm:gap-1 sm:border sm:rounded-full sm:p-1">
+          {tabs.map(([t, ic]) => <button key={t} aria-current={tab === t ? "page" : undefined} onClick={() => setTab(t)}
+            className={"flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 py-3 sm:py-2 sm:px-4 text-xs sm:text-sm sm:rounded-full " + (tab === t ? "text-ink font-semibold sm:bg-ink sm:text-white" : "text-muted")}>
+            <Icon name={ic}/>{t}{t === "Saved Looks" && looks.length > 0 && <span className="text-[11px] opacity-70">{looks.length}</span>}</button>)}
+        </nav>
+      </div>
+    </header>
+    <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6">
+      {tab === "Generator" && <Generator {...{ items, prefs, setPrefs, look, setLook, locks, setLocks, sample, say }}
+        onSave={(name, l) => { setLooks(a => [{ ...l, id: uid(), name, saved: new Date().toLocaleDateString("en-PH") }, ...a]); say("Saved to your lookbook"); }}/>}
+      {tab === "My Closet" && <Closet {...{ items, setItems, sample, say }} onDelete={del}/>}
+      {tab === "Saved Looks" && <Lookbook {...{ looks, setLooks, items }} onWear={l => {
+        setPrefs({ aesthetic: l.aesthetic, occasion: l.occasion, weather: l.weather }); setLocks([]);
+        setLook({ ids: l.ids.filter(id => items.some(i => i.id === id)), aesthetic: l.aesthetic, occasion: l.occasion, weather: l.weather }); setTab("Generator");
+      }}/>}
+    </main>
+    {toast && <div role="status" className="fixed z-[60] left-1/2 -translate-x-1/2 bottom-24 sm:bottom-6 bg-ink text-white text-sm rounded-full px-5 py-3 shadow-lg w-max max-w-[90vw]">{toast}</div>}
+  </div>;
+}
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
